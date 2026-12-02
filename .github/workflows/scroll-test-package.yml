@@ -27,9 +27,11 @@ jobs:
           plist="$app/Contents/Info.plist"
           plutil -replace CFBundleIdentifier -string com.ash-one.MosPlus.ScrollTest "$plist"
           plutil -replace CFBundleDisplayName -string 'MosPlus Scroll Test' "$plist"
+          # Seal the framework after Xcode strips development headers from the embedded copy.
+          codesign --force --sign - "$app/Contents/Frameworks/Sparkle.framework"
           codesign --force --sign - "$app/Contents/PlugIns/MosOnboardingExtras.bundle"
           codesign --force --sign - "$app"
-          codesign --verify --deep --strict "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
           lipo -verify_arch arm64 "$app/Contents/MacOS/Mos"
           test "$(plutil -extract LSMinimumSystemVersion raw "$plist")" = 15.0
           bash scripts/release/prepare_zip.sh "$app" --channel beta > "$RUNNER_TEMP/package.json"
