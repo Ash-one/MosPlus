@@ -159,8 +159,9 @@ enum ScrollPipelineBenchmark {
             selections.removeAll(keepingCapacity: true)
             event.timestamp = DispatchTime.now().uptimeNanoseconds
             let start = CACurrentMediaTime()
-            poster.update(event: event, duration: options.durationTransition, y: options.step, x: 0,
-                          speed: options.speed, targetPID: getpid()).tryStart()
+            let updated: ScrollPoster? = poster.update(event: event, duration: options.durationTransition,
+                                                       y: options.step, x: 0, speed: options.speed, targetPID: getpid())
+            updated?.tryStart()
             let submitted = CACurrentMediaTime()
             while !hasMovement() && CACurrentMediaTime() < start + 0.75 {
                 RunLoop.current.run(until: Date().addingTimeInterval(0.004))
@@ -265,8 +266,9 @@ enum ScrollPipelineBenchmark {
                 append(Sample(stream: "input", timestamp: now, y: options.step, interval: Double(index) * gap,
                               eventTimestamp: String(event.timestamp)))
             }
-            poster.update(event: event, duration: options.durationTransition, y: options.step, x: 0,
-                          speed: options.speed, targetPID: getpid()).tryStart()
+            let updated: ScrollPoster? = poster.update(event: event, duration: options.durationTransition,
+                                                       y: options.step, x: 0, speed: options.speed, targetPID: getpid())
+            updated?.tryStart()
         }
 
         if isCPU {

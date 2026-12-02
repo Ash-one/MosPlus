@@ -199,40 +199,24 @@ class ScrollCore: ScrollActionPort {
         let needsPassthrough = needVerticalPassthrough || needHorizontalPassthrough
         let shouldSmoothAny = (smoothedY != 0.0) || (smoothedX != 0.0)
 
-        if shouldSmoothAny {
-            ScrollPoster.shared.update(
-                event: event,
-                duration: duration,
-                y: smoothedY,
-                x: smoothedX,
-                speed: speed,
-                amplification: ScrollCore.shared.dashAmplification,
-                route: adapterSink.map { .adapter($0) } ?? .process,
-                targetPID: targetRunningApplication?.processIdentifier
-            ).tryStart()
-        }
+        let accepted = shouldSmoothAny && ScrollPoster.shared.update(
+            event: event,
+            duration: duration,
+            y: smoothedY,
+            x: smoothedX,
+            speed: speed,
+            amplification: ScrollCore.shared.dashAmplification,
+            route: adapterSink.map { .adapter($0) } ?? .process,
+            targetPID: targetRunningApplication?.processIdentifier
+        )?.tryStart() == true
 
-        if needsPassthrough {
-            if shouldSmoothVertical {
-                ScrollEvent.clearY(scrollEvent)
-            }
-            if shouldSmoothHorizontal {
-                ScrollEvent.clearX(scrollEvent)
-            }
-            if let sink = adapterSink {
-                sink.preparePassthrough(event, reversedY: reversedVertical, reversedX: reversedHorizontal,
-                                        clearedY: shouldSmoothVertical, clearedX: shouldSmoothHorizontal)
-            }
-            return Unmanaged.passUnretained(event)
-        }
-
-        if shouldSmoothAny && ScrollPoster.shared.isAvailable {
-            return nil
-        }
-        if let sink = adapterSink {
-            sink.preparePassthrough(event, reversedY: reversedVertical, reversedX: reversedHorizontal,
-                                    clearedY: false, clearedX: false)
-        }
+        if accepted && !needsPassthrough { return nil }
+        let clearedY = accepted && shouldSmoothVertical
+        let clearedX = accepted && shouldSmoothHorizontal
+        if clearedY { ScrollEvent.clearY(scrollEvent) }
+        if clearedX { ScrollEvent.clearX(scrollEvent) }
+        adapterSink?.preparePassthrough(event, reversedY: reversedVertical, reversedX: reversedHorizontal,
+                                        clearedY: clearedY, clearedX: clearedX)
         return Unmanaged.passUnretained(event)
     }
     

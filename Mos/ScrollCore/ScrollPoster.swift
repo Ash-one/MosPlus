@@ -81,19 +81,14 @@ class ScrollPoster {
         var normalizesTiming = false
     }
     private var config = ConfigSnapshot(simTrackpadEnabled: false, deadZone: 1.0)
-    // 主线程访问, 无需锁
-    var isAvailable: Bool {
-        if clock.isAvailable { return true }
-        return !clockSessionActive && requestedClockKind != .displayLink
-    }
 }
 
 // MARK: - 滚动数据更新控制
 extension ScrollPoster {
     func update(event: CGEvent, duration: Double, y: Double, x: Double, speed: Double, amplification: Double = 1,
-                route: ScrollDispatchContext.Route = .process, targetPID: pid_t? = nil) -> Self {
+                route: ScrollDispatchContext.Route = .process, targetPID: pid_t? = nil) -> Self? {
         guard dispatchContext.capture(event: event, route: route, targetPID: targetPID) else {
-            return self
+            return nil
         }
         if !clockSessionActive && inputLocation == nil {
             let kind = requestedClockKind
@@ -229,7 +224,8 @@ extension ScrollPoster {
         clock.prepare()
     }
     // 启动事件发送器
-    func tryStart() {
+    @discardableResult
+    func tryStart() -> Bool {
         if !clockSessionActive {
             selectClockForSession()
             configureFrameRateForSession()
@@ -238,9 +234,13 @@ extension ScrollPoster {
             clockSessionActive = true
         } else if clock.kind == .screen {
             useFixedClockAfterScreenFailure()
+        } else if clockOverride == nil && clock.kind == .displayLink {
+            // Retry the display link next gesture. Keep this gesture moving on the timer.
+            startFixedClock()
         } else {
             reset()
         }
+        return clockSessionActive
     }
     func endTrackpadSenderSession() {
         guard clockSessionActive, let snapshot = dispatchContext.preparePostingSnapshot(),
@@ -382,6 +382,10 @@ private extension ScrollPoster {
     func useFixedClockAfterScreenFailure() {
         guard clock.kind == .screen else { return }
         markScreenClockUnavailable()
+        startFixedClock()
+    }
+
+    func startFixedClock() {
         installClock(makeFixedClock())
         clockSessionActive = clock.start()
         if !clockSessionActive { reset() }
@@ -592,7 +596,6 @@ private extension ScrollPoster {
                 x: snapshot.event.getDoubleValueField(.scrollWheelEventPointDeltaAxis2)
             )
         }
-        ScrollUtils.shared.markSyntheticSmoothEvent(snapshot.event)
         // 通过 CGEventPostToPid 直投目标进程:
         // 不依赖 proxy (消除崩溃), 不经过 tap 链重新路由 (动量不跟随光标)
         // ref: @shichangone MR: https://github.com/Caldis/Mos/pull/523, issue #868

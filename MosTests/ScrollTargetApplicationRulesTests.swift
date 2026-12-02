@@ -140,6 +140,41 @@ final class ScrollTargetApplicationRulesTests: XCTestCase {
     }
 
     @MainActor
+    func testMissingScrollTargetPassesThroughEveryWheelAxis() throws {
+        let core = ScrollCore.shared
+        let savedAllowlist = Options.shared.application.allowlist
+        let savedBlock = core.blockSmooth
+        let savedToggle = core.toggleScroll
+        let savedApplication = core.application
+        defer {
+            Options.shared.application.allowlist = savedAllowlist
+            core.blockSmooth = savedBlock
+            core.toggleScroll = savedToggle
+            core.application = savedApplication
+        }
+        Options.shared.application.allowlist = false
+        core.blockSmooth = false
+        core.toggleScroll = false
+        let scroll = Options.shared.scroll
+        scroll.smooth = true
+        scroll.smoothVertical = true
+        scroll.smoothHorizontal = false
+        scroll.reverse = true
+        scroll.reverseVertical = true
+        scroll.reverseHorizontal = false
+
+        for horizontal: Int32 in [0, 4] {
+            let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2,
+                                              wheel1: 3, wheel2: horizontal, wheel3: 0))
+            event.setIntegerValueField(.eventTargetUnixProcessID, value: 0)
+            let result = try XCTUnwrap(core.handleScroll(event, route: .standard)).takeUnretainedValue()
+            XCTAssertTrue(result === event)
+            XCTAssertEqual(result.getIntegerValueField(.scrollWheelEventDeltaAxis1), -3)
+            XCTAssertEqual(result.getIntegerValueField(.scrollWheelEventDeltaAxis2), Int64(horizontal))
+        }
+    }
+
+    @MainActor
     func testMirroringExceptionLocksSimulateTrackpadForBothPickStyles() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let bundle = directory.appendingPathComponent("镜像 Fixture.app")

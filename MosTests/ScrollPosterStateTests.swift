@@ -253,9 +253,8 @@ final class ScrollPosterStateTests: XCTestCase {
         })
         defer { poster.stop() }
 
-        XCTAssertTrue(poster.isAvailable)
         for _ in 0..<2 {
-            try input(to: poster, at: .zero)
+            XCTAssertTrue(try input(to: poster, at: .zero))
             XCTAssertEqual(poster.frameClockKindForTests, .fixedRate)
             XCTAssertFalse(poster.configSnapshotForTests.normalizesTiming)
             XCTAssertTrue(timer.isRunning)
@@ -313,8 +312,7 @@ final class ScrollPosterStateTests: XCTestCase {
         let poster = ScrollPoster(clockOverride: .fixedRate, makeDisplayClock: { display }, makeFixedClock: { fixed })
         defer { poster.stop() }
 
-        XCTAssertTrue(poster.isAvailable)
-        try input(to: poster, at: .zero)
+        XCTAssertTrue(try input(to: poster, at: .zero))
         XCTAssertTrue(fixed.isRunning)
         XCTAssertNil(poster.selectedDisplayForTests)
     }
@@ -330,14 +328,35 @@ final class ScrollPosterStateTests: XCTestCase {
         let poster = ScrollPoster(clockOverride: .displayLink, makeDisplayClock: { display })
         defer { poster.stop() }
 
-        try input(to: poster, at: .zero)
+        XCTAssertFalse(try input(to: poster, at: .zero))
         XCTAssertFalse(display.isRunning)
 
         Options.shared.scrollNormalizeTiming = false
         display.startSucceeds = true
-        try input(to: poster, at: .zero)
+        XCTAssertTrue(try input(to: poster, at: .zero))
         XCTAssertTrue(display.isRunning)
         XCTAssertFalse(poster.configSnapshotForTests.normalizesTiming)
+    }
+
+    @MainActor
+    func testDefaultDisplayClockFailureUsesTimerUntilNextGesture() throws {
+        let display = TestFrameClock(.displayLink)
+        let timer = TestFrameClock(.fixedRate)
+        let poster = ScrollPoster(makeDisplayClock: { display }, makeFixedClock: { timer })
+        defer { poster.stop() }
+
+        display.startSucceeds = false
+        XCTAssertTrue(try input(to: poster, at: .zero))
+        XCTAssertTrue(timer.isRunning)
+
+        display.startSucceeds = true
+        XCTAssertTrue(try input(to: poster, at: .zero))
+        XCTAssertFalse(display.isRunning)
+        poster.stop()
+
+        XCTAssertTrue(try input(to: poster, at: .zero))
+        XCTAssertTrue(display.isRunning)
+        XCTAssertFalse(timer.isRunning)
     }
 
     @MainActor
@@ -363,13 +382,14 @@ final class ScrollPosterStateTests: XCTestCase {
         }
     }
 
-    private func input(to poster: ScrollPoster, at location: CGPoint) throws {
+    @discardableResult
+    private func input(to poster: ScrollPoster, at location: CGPoint) throws -> Bool {
         let event = try XCTUnwrap(CGEvent(
             scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 8, wheel2: 0, wheel3: 0
         ))
         event.location = location
-        poster.update(event: event, duration: 0.1, y: 8, x: 0, speed: 1,
-                      route: .adapter(TestScrollSink()), targetPID: ProcessInfo.processInfo.processIdentifier).tryStart()
+        return poster.update(event: event, duration: 0.1, y: 8, x: 0, speed: 1,
+                             route: .adapter(TestScrollSink()), targetPID: ProcessInfo.processInfo.processIdentifier)?.tryStart() == true
     }
 
     private final class TestFrameClock: ScrollFrameClock {

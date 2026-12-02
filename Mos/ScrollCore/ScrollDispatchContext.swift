@@ -84,6 +84,9 @@ final class ScrollDispatchContext {
         }
         // session 层事件的目标 pid 为前台应用, 适配器路由由调用方传入
         let pid = targetPID ?? pid_t(event.getIntegerValueField(.eventTargetUnixProcessID))
+        if case .process = route {
+            guard pid > 1, ScrollUtils.shared.adoptSyntheticSmoothTemplate(template) else { return false }
+        }
         os_unfair_lock_lock(&lock)
         state.eventTemplate = template
         state.targetPID = pid
@@ -121,8 +124,7 @@ final class ScrollDispatchContext {
 
     func preparePostingSnapshot() -> PostingSnapshot? {
         os_unfair_lock_lock(&lock)
-        guard state.targetPID != 0,
-              let eventClone = state.eventTemplate?.copy() else {
+        guard let eventClone = state.eventTemplate?.copy() else {
             os_unfair_lock_unlock(&lock)
             return nil
         }
