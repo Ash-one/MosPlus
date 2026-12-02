@@ -32,7 +32,7 @@ jobs:
           codesign --force --sign - "$app/Contents/PlugIns/MosOnboardingExtras.bundle"
           codesign --force --sign - "$app"
           codesign --verify --deep --strict --verbose=2 "$app"
-          lipo -verify_arch arm64 "$app/Contents/MacOS/Mos"
+          lipo "$app/Contents/MacOS/Mos" -verify_arch arm64
           test "$(plutil -extract LSMinimumSystemVersion raw "$plist")" = 15.0
           bash scripts/release/prepare_zip.sh "$app" --channel beta > "$RUNNER_TEMP/package.json"
           mv "$(jq -r .zip_path "$RUNNER_TEMP/package.json")" build/MosPlus-4.4.0-scroll-fix-macOS15-arm64.zip
