@@ -1,0 +1,42 @@
+name: Build scroll fix for macOS 15
+on:
+  push:
+    branches: [test/scroll-fix-20261202]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Build the Release configuration for Apple Silicon
+        run: |
+          xcodebuild -project Mos.xcodeproj -scheme Debug -configuration Release \
+            -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -disableAutomaticPackageResolution MACOSX_DEPLOYMENT_TARGET=15.0 ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO build
+      - name: Package the standalone test app
+        run: |
+          app="$RUNNER_TEMP/MosPlus Scroll Test.app"
+          ditto "$RUNNER_TEMP/DerivedData/Build/Products/Release/Mos.app" "$app"
+          plist="$app/Contents/Info.plist"
+          plutil -replace CFBundleIdentifier -string com.ash-one.MosPlus.ScrollTest "$plist"
+          plutil -replace CFBundleDisplayName -string 'MosPlus Scroll Test' "$plist"
+          codesign --force --sign - "$app/Contents/PlugIns/MosOnboardingExtras.bundle"
+          codesign --force --sign - "$app"
+          codesign --verify --deep --strict "$app"
+          lipo -verify_arch arm64 "$app/Contents/MacOS/Mos"
+          test "$(plutil -extract LSMinimumSystemVersion raw "$plist")" = 15.0
+          bash scripts/release/prepare_zip.sh "$app" --channel beta > "$RUNNER_TEMP/package.json"
+          mv "$(jq -r .zip_path "$RUNNER_TEMP/package.json")" build/MosPlus-4.4.0-scroll-fix-macOS15-arm64.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: MosPlus-release-macOS15-arm64
+          path: build/MosPlus-4.4.0-scroll-fix-macOS15-arm64.zip
+          if-no-files-found: error
+          retention-days: 7
